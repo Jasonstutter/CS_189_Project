@@ -67,8 +67,8 @@ bash "Miniforge3-$(uname)-$(uname -m).sh"
 **2. Get the project and create the environment.**
 
 ```bash
-git clone <repository-url>
-cd BioProjectv2
+git clone https://github.com/Jasonstutter/CS_189_Project_v2.git
+cd CS_189_Project_v2
 conda env create -f environment.yaml
 conda activate t4-conservation
 ```
