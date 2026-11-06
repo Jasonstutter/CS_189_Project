@@ -1,0 +1,24 @@
+# Create with: conda env create -f environment.yaml
+# Works on Linux (including WSL on Windows) and macOS (Apple Silicon and Intel). Native Windows is not supported: mafft and blast have no Windows conda builds.
+name: t4-conservation
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  # Command-line bioinformatics tools
+  - ncbi-datasets-cli=18.40.0  # download genomes and annotations from NCBI
+  - skani=0.4.0        # all-vs-all ANI, for dereplicating clonal genomes
+  - unzip              # unpack the archives from datasets; also missing from a stock WSL Ubuntu
+  - blast=2.17.0       # find each gene's protein in each strain by sequence similarity
+  - mafft=7.526        # multiple sequence alignment
+  # Python: reading sequence files and analysis
+  - biopython          # read and write FASTA files and alignments
+  - numpy
+  - pandas
+  - matplotlib
+  - seaborn            # heatmaps of gene by strain
+  - jupyterlab
+  - pip
+  - pip:
+      - ezclermont     # in-silico phylogroup assignment (Clermont typing)

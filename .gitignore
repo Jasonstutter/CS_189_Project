@@ -1,0 +1,19 @@
+# Downloaded genomes and extracted genes (large, re-created by data_pipeline/).
+# The empty folders are kept to show the layout.
+data/*
+!data/.gitkeep
+genes/*
+!genes/.gitkeep
+
+# Python and Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/
+Thumbs.db
+
+*.log
