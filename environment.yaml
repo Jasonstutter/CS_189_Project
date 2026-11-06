@@ -12,6 +12,7 @@ dependencies:
   - unzip              # unpack the archives from datasets; also missing from a stock WSL Ubuntu
   - blast=2.17.0       # find each gene's protein in each strain by sequence similarity
   - mafft=7.526        # multiple sequence alignment
+  - fasttree           # approximate maximum-likelihood trees from alignments
   # Python: reading sequence files and analysis
   - biopython          # read and write FASTA files and alignments
   - numpy

@@ -17,3 +17,6 @@ __pycache__/
 Thumbs.db
 
 *.log
+
+# Local Python virtual environment (alternative to conda)
+.venv/

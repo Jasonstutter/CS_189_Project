@@ -41,7 +41,7 @@ Stretch goal: a strain tree from the core genome, drawn next to a gene tree, to 
 | `data/` | Downloaded genomes, about 10 GB | Empty folder only, filled by the pipeline |
 | `genes/` | One protein FASTA per target gene, about 2 MB | Empty folder only, filled by the pipeline |
 
-Tree outputs (alignments, Newick tree files, figures) will go in a new `trees/` folder.
+Tree outputs (input sequences, alignments, Newick tree files, figures) go in `trees/`, created by `build_trees.py`.
 
 ### `panels/`
 
@@ -97,12 +97,24 @@ Each script finds the repository root itself, so they can be run from any folder
 | 1. Download | `data_pipeline/download_data_v2.sh` | `panels/accessions_large.txt` | `data/ecoli/`, `data/strain_map.tsv` |
 | 2. Dereplicate (optional) | `data_pipeline/dereplicate.sh`, which calls `data_pipeline/derep.py` | `data/ecoli/` | `data/ani_edges.tsv`, `panels/representatives.txt`, `panels/derep_clusters.tsv` |
 | 3. Extract genes | `data_pipeline/extract_genes.py` | `data/ecoli/`, `data/strain_map.tsv`, `panels/representatives.txt` | `genes/*.faa`, `results/gene_status.tsv` |
-| 4. Align (planned) | not written yet | `genes/*.faa` | `trees/<gene>.aln.faa` |
-| 5. Build and draw trees (planned) | not written yet | `trees/<gene>.aln.faa` | `trees/<gene>.nwk`, `trees/<gene>.png` |
+| 4. Align, build and draw trees | `data_pipeline/build_trees.py` | `genes/*.faa` | `trees/<gene>.input.faa`, `.aln.faa`, `.nwk`, `.png` |
 
 Step 2 can be skipped because its results are committed. Rerun it only to change the clustering, such as the ANI cutoff. It overwrites the committed files in `panels/`.
 
 Dereplication clusters genomes at 99.9% ANI (single linkage). NCBI's collection contains large clonal groups from outbreak and surveillance sequencing, which would otherwise weight every estimate by sequencing effort.
+
+### Building trees
+
+```bash
+python data_pipeline/build_trees.py waaC hldE       # chosen genes, 50 random strains each
+python data_pipeline/build_trees.py                 # every gene in genes/
+python data_pipeline/build_trees.py waaC --n 0      # all strains (big figure)
+python data_pipeline/build_trees.py waaC --seed 7   # a different random subsample
+```
+
+For each gene, the script drops sequences more than 20% away from the gene's median length (these are usually a different gene, such as the two `gmhB` sequences recorded as `hldE`), picks a random subsample of strains, aligns them with MAFFT, builds a tree with FastTree (LG model), roots it at the midpoint and saves a PNG. It skips genes with fewer than 4 sequences and warns for the genes affected by the multiple-candidate issue below.
+
+The `.nwk` files can also be opened in [iTOL](https://itol.embl.de) or FigTree for interactive viewing.
 
 ## Results so far
 
@@ -158,17 +170,17 @@ Installed by `environment.yaml`:
 | matplotlib, seaborn | Plots, including tree figures and gene by strain heatmaps |
 | jupyterlab | Notebooks |
 | ezclermont | Assigns strains to phylogroups (needs nucleotide genomes), for coloring tree tips |
+| fasttree | Builds an approximate maximum-likelihood tree from an alignment in seconds |
 
-Needed for the tree step, not installed yet:
+For better trees later, not installed yet:
 
 | Package | What it would do |
 | --- | --- |
-| fasttree | Builds an approximate maximum-likelihood tree from an alignment in seconds. Enough for a first tree |
 | iqtree | Slower, more rigorous trees with branch support values, if we want publication-quality trees |
 | trimal | Trims poorly aligned columns before tree building |
 
 ```bash
-conda install -c conda-forge -c bioconda fasttree iqtree trimal
+conda install -c conda-forge -c bioconda iqtree trimal
 ```
 
 May be useful later:
