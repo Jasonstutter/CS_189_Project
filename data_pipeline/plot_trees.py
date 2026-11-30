@@ -9,6 +9,7 @@ alignment.
 Reads trees/<gene>.nwk and results/phylogroups.tsv, and writes:
 
   figures/<gene>.png        labelled tree, tips coloured by phylogroup
+                            (trees of up to --max-labelled tips)
   figures/<gene>.fan.png    every tip, no labels, for the whole panel
 
 The point of the colour is the comparison. If a gene's variant groups
@@ -197,6 +198,9 @@ def main():
     ap.add_argument("genes", nargs="*")
     ap.add_argument("--fan-only", action="store_true")
     ap.add_argument("--labelled-only", action="store_true")
+    ap.add_argument("--max-labelled", type=int, default=120,
+                    help="skip the labelled figure for bigger trees, whose "
+                         "labels would be unreadable (default 120)")
     args = ap.parse_args()
 
     groups = read_groups()
@@ -217,12 +221,12 @@ def main():
         if known == 0:
             print(f"  {gene}: no tip matched phylogroups.tsv - check that "
                   f"the label column uses the same names as the tree tips")
-        if not args.fan_only:
+        if not args.fan_only and len(tips) <= args.max_labelled:
             draw_labelled(tree, gene, groups, OUTDIR / f"{gene}.png")
         if not args.labelled_only:
             draw_fan(tree, gene, groups, OUTDIR / f"{gene}.fan.png")
-        print(f"  {gene}: {len(tips)} tips, {known} typed "
-              f"-> figures/{gene}.png")
+        print(f"  {gene}: {len(tips)} tips, {known} typed -> figures/{gene}"
+              f"{'.png and .fan.png' if len(tips) <= args.max_labelled else '.fan.png'}")
 
 
 if __name__ == "__main__":

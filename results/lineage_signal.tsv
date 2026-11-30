@@ -1,0 +1,12 @@
+gene	role	n_tips	n_phylogroups	unique_seqs	changes	null_mean	min_possible	signal	p_value
+gmrSD	Restriction (defense)	32	6	5	23	22.6	5	-0.024	1.0
+hldE	LPS core (receptor, essential)	602	8	42	309	385.7	7	0.202	0.001
+hsdM	Restriction (defense)	75	7	17	27	44.9	6	0.46	0.001
+hsdR	Restriction (defense)	75	7	23	36	46.2	6	0.254	0.001
+hsdS	Restriction (defense)	67	7	17	25	40.2	6	0.445	0.001
+mcrB	Restriction (defense)	36	7	9	19	22.3	6	0.203	0.013
+mcrC	Restriction (defense)	36	7	7	20	22.4	6	0.145	0.042
+ompC	OmpC (receptor)	597	8	102	88	368.7	7	0.776	0.001
+waaC	LPS core (receptor, essential)	604	8	95	132	375.4	7	0.661	0.001
+waaF	LPS core (receptor, essential)	604	8	52	260	382.0	7	0.325	0.001
+waaG	LPS core (receptor, essential)	603	8	65	122	378.2	7	0.69	0.001

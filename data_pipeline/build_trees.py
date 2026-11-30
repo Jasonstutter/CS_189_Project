@@ -11,25 +11,25 @@ For each gene, this script:
   3. optionally subsamples strains so the figure stays readable
   4. aligns the proteins with MAFFT
   5. builds an approximate maximum-likelihood tree with FastTree
-  6. midpoint-roots the tree and draws it as a PNG
+  6. midpoint-roots the tree
+
+Figures are drawn separately by plot_trees.py, so restyling a figure
+does not mean recomputing an alignment.
 
 Outputs, all in trees/:
 
   <gene>.input.faa   sequences that went into the alignment
   <gene>.aln.faa     MAFFT alignment
   <gene>.nwk         tree in Newick format (opens in iTOL, FigTree, etc.)
-  <gene>.png         tree figure
 
-Caution: for ompC, hsdS, hsdM and waaG, many strains had several
-candidate proteins and extract_genes.py kept one arbitrarily (see Known
-issues in the README). Trees for those genes may mix paralogs until
-that is fixed. waaC, waaF and hldE are safe to start with.
+Every strain is used by default, because lineage_signal.py needs the
+whole panel. Use --n for a smaller tree with readable labels.
 
 Usage:
-  python data_pipeline/build_trees.py                 # all genes, 50 strains each
+  python data_pipeline/build_trees.py                 # all genes, all strains
   python data_pipeline/build_trees.py waaC hldE       # chosen genes
-  python data_pipeline/build_trees.py waaC --n 0      # every strain
-  python data_pipeline/build_trees.py waaC --seed 7   # a different subsample
+  python data_pipeline/build_trees.py waaC --n 50     # 50 random strains
+  python data_pipeline/build_trees.py waaC --n 50 --seed 7   # another 50
 """
 
 import argparse
@@ -40,18 +40,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")  # write files only, no display needed
-import matplotlib.pyplot as plt
 from Bio import Phylo, SeqIO
 
 ROOT = Path(__file__).resolve().parent.parent
 GENES = ROOT / "genes"
 OUTDIR = ROOT / "trees"
 
-MIN_SEQS = 4         # FastTree needs at least 3; fewer than 4 is not much of a tree
+MIN_SEQS = 20        # fewer strains say little about lineage (rnlA, wbbL)
 LENGTH_TOLERANCE = 0.2  # keep sequences within 20% of the median length
-PARALOG_RISK = {"ompC", "hsdS", "hsdM", "waaG"}
 
 
 def find_tool(*names):
@@ -108,27 +104,16 @@ def run(cmd, out_path):
         sys.exit(f"{Path(cmd[0]).name} failed:\n{result.stderr}")
 
 
-def draw_tree(tree_path, png_path, gene, n_tips):
-    """Midpoint-root, ladderize and draw the tree as a PNG."""
+def root_tree(tree_path):
+    """Midpoint-root the tree in place.
+
+    FastTree trees are unrooted. Rooting at the midpoint of the longest
+    tip-to-tip path is the usual choice when there is no outgroup.
+    """
     tree = Phylo.read(tree_path, "newick")
     tree.root_at_midpoint()
     tree.ladderize()
-    Phylo.write(tree, tree_path, "newick")  # save the rooted version
-
-    height = max(4, 0.22 * n_tips)
-    fig, ax = plt.subplots(figsize=(10, height))
-    Phylo.draw(tree, axes=ax, do_show=False,
-               branch_labels=lambda clade: None,  # hide FastTree support values
-               label_func=lambda clade: clade.name if clade.is_terminal() else None)
-    ax.set_title(f"{gene} protein tree ({n_tips} strains)")
-    ax.set_xlabel("Substitutions per site")
-    ax.set_ylabel("")
-    ax.set_yticks([])
-    for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    fig.tight_layout()
-    fig.savefig(png_path, dpi=150)
-    plt.close(fig)
+    Phylo.write(tree, tree_path, "newick")
 
 
 def build_tree(gene, n, seed, mafft, fasttree):
@@ -144,27 +129,23 @@ def build_tree(gene, n, seed, mafft, fasttree):
         return
     records = subsample(records, n, seed)
 
-    if gene in PARALOG_RISK:
-        print(f"  {gene}: warning, may contain paralogs (see Known issues in README)")
-
     input_path = OUTDIR / f"{gene}.input.faa"
     aln_path = OUTDIR / f"{gene}.aln.faa"
     tree_path = OUTDIR / f"{gene}.nwk"
-    png_path = OUTDIR / f"{gene}.png"
 
     SeqIO.write(records, input_path, "fasta")
     run([mafft, "--auto", "--quiet", str(input_path)], aln_path)
     run([fasttree, "-lg", "-quiet", str(aln_path)], tree_path)
-    draw_tree(tree_path, png_path, gene, len(records))
-    print(f"  {gene}: {len(records)} strains -> {png_path.relative_to(ROOT)}")
+    root_tree(tree_path)
+    print(f"  {gene}: {len(records)} strains -> {tree_path.relative_to(ROOT)}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Build a basic tree per gene.")
     parser.add_argument("genes", nargs="*",
                         help="genes to build (default: every file in genes/)")
-    parser.add_argument("--n", type=int, default=50,
-                        help="strains to subsample per gene, 0 for all (default 50)")
+    parser.add_argument("--n", type=int, default=0,
+                        help="strains to subsample per gene, 0 for all (default 0)")
     parser.add_argument("--seed", type=int, default=1,
                         help="random seed for the subsample (default 1)")
     args = parser.parse_args()
