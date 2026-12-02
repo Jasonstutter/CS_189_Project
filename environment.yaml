@@ -16,9 +16,7 @@ dependencies:
   # Python: reading sequence files and analysis
   - biopython          # read and write FASTA files and alignments
   - numpy
-  - pandas
   - matplotlib
-  - seaborn            # heatmaps of gene by strain
   - jupyterlab
   - pip
   - pip:

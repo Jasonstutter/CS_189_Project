@@ -1,39 +1,5 @@
-#!/usr/bin/env python3
-"""
-presence_by_phylogroup.py - which phylogroups carry each gene?
+"""Test whether each gene's presence depends on phylogroup, and draw the heatmap."""
 
-The gene trees show how a gene varies among the strains that have it.
-This shows who has it at all. Defense systems are gained and lost often,
-so they tend to be patchy. If a gene is concentrated in some phylogroups,
-that links it to lineage and lifestyle: B2 and D hold many of the strains
-that cause infections outside the gut, while A and B1 are mostly
-harmless gut and environmental strains.
-
-Reads results/gene_status.tsv and results/phylogroups.tsv, and writes:
-
-  results/presence_by_phylogroup.tsv   percent present per gene and
-                                       phylogroup, with the test below
-  figures/presence_heatmap.png         the same as a heatmap
-
-"Present" means ok or ok:prod in gene_status.tsv: the same family as the
-K-12 reference. present_any_family also counts "other", meaning a
-distant relative from another restriction family.
-
-Test, per gene: is presence independent of phylogroup? The chi-square
-statistic of the gene by phylogroup table, with a p-value from shuffling
-presence across strains (some phylogroups are small, which makes the
-usual chi-square approximation unreliable). Cramer's V is the effect
-size, from 0 (same frequency in every phylogroup) to 1 (presence fully
-determined by phylogroup). q_value corrects for testing many genes
-(Benjamini-Hochberg). Strains without a phylogroup (Unknown, cryptic)
-are left out.
-
-Usage:
-  python data_pipeline/presence_by_phylogroup.py
-  python data_pipeline/presence_by_phylogroup.py --perms 9999
-"""
-
-import argparse
 import csv
 import math
 from pathlib import Path
@@ -44,98 +10,87 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
-STATUS = ROOT / "results" / "gene_status.tsv"
-GROUPS = ROOT / "results" / "phylogroups.tsv"
-OUT_TSV = ROOT / "results" / "presence_by_phylogroup.tsv"
-OUT_PNG = ROOT / "figures" / "presence_heatmap.png"
+STATUS = ROOT / "results/gene_status.tsv"
+GROUPS = ROOT / "results/phylogroups.tsv"
+OUT_TSV = ROOT / "results/presence_by_phylogroup.tsv"
+OUT_PNG = ROOT / "figures/presence_heatmap.png"
 
 PHYLOGROUPS = ["A", "B1", "C", "E", "B2", "D", "F", "G"]   # ancestry order
-GENE_ORDER = ["waaC", "waaF", "waaG", "hldE", "wbbL",       # LPS core
-              "ompC",                                       # receptor
-              "hsdR", "hsdM", "hsdS", "mcrB", "mcrC", "gmrSD",   # restriction
-              "rnlA", "lit"]                                # abortive infection
-GROUP_BREAKS = {"wbbL", "ompC", "gmrSD"}   # draw a line below these rows
-TEXT = "#191919"
-MUTED = "#666666"
-MIN_COUNT = 10   # test only genes present and absent in at least this many
+GENES = ["waaC", "waaF", "waaG", "hldE", "wbbL",           # LPS core
+         "ompC",                                           # receptor
+         "hsdR", "hsdM", "hsdS", "mcrB", "mcrC", "gmrSD",  # restriction
+         "rnlA", "lit"]                                    # abortive infection
+LINE_BELOW = ["wbbL", "ompC", "gmrSD"]   # lines between the gene groups
+MIN_COUNT = 10   # test only genes present and absent in at least 10 strains
+PERMS = 9999
+SEED = 1
+TEXT = "black"
+MUTED = "dimgray"
 
 
-def read_inputs():
-    with open(GROUPS) as fh:
-        group = {r["label"]: r["phylogroup"]
-                 for r in csv.DictReader(fh, delimiter="\t")}
-    with open(STATUS) as fh:
-        rows = [r for r in csv.DictReader(fh, delimiter="\t")
-                if group.get(r["strain"]) in PHYLOGROUPS]
-    genes = [g for g in GENE_ORDER if g in rows[0]]
-    labels = np.array([PHYLOGROUPS.index(group[r["strain"]]) for r in rows])
-    present = {g: np.array([r[g].startswith("ok") for r in rows]) for g in genes}
-    anyfam = {g: np.array([r[g].startswith("ok") or r[g] == "other"
-                           for r in rows]) for g in genes}
-    return genes, labels, present, anyfam
+def chi_square(present, groups):
+    """Chi-square statistic of the present/absent by phylogroup table.
+
+    present: 1.0 or 0.0 per strain
+    groups: phylogroup number per strain
+    """
+    n_strains = np.bincount(groups, minlength=len(PHYLOGROUPS))
+    n_yes = np.bincount(groups, weights=present, minlength=len(PHYLOGROUPS))
+    observed = np.array([n_yes, n_strains - n_yes])
+    expected = observed.sum(axis=1, keepdims=True) * n_strains / len(present)
+    return ((observed - expected) ** 2 / expected).sum()
 
 
-def chi_square(x, labels, k):
-    """Chi-square statistic for a present/absent by group table."""
-    n_group = np.bincount(labels, minlength=k)
-    yes = np.bincount(labels, weights=x, minlength=k)
-    table = np.stack([yes, n_group - yes])
-    expected = table.sum(1, keepdims=True) * n_group / len(x)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        terms = np.where(expected > 0, (table - expected) ** 2 / expected, 0)
-    return terms.sum()
-
-
-def bh(pvals):
-    """Benjamini-Hochberg adjusted p-values (q-values)."""
-    p = np.asarray(pvals, float)
+def benjamini_hochberg(pvals):
+    """Adjusted p-values (q-values) for testing many genes."""
+    p = np.array(pvals)
     order = np.argsort(p)
     ranked = p[order] * len(p) / np.arange(1, len(p) + 1)
-    q = np.minimum.accumulate(ranked[::-1])[::-1]
-    out = np.empty_like(q)
-    out[order] = np.minimum(q, 1)
-    return out
+    # each q-value is the smallest ranked value at or after its rank
+    ranked = np.minimum.accumulate(ranked[::-1])[::-1]
+    q = np.empty(len(p))
+    q[order] = np.minimum(ranked, 1)
+    return q
 
 
-def plot(genes, pct, n_group, results, path):
-    fig, ax = plt.subplots(figsize=(8.6, 0.42 * len(genes) + 1.8))
+def plot(pct, n_strains, results, path):
+    fig, ax = plt.subplots(figsize=(8.6, 0.42 * len(GENES) + 1.8))
     im = ax.imshow(pct, cmap="Blues", vmin=0, vmax=100, aspect="auto")
 
-    for i in range(pct.shape[0]):
-        for j in range(pct.shape[1]):
-            v = pct[i, j]
-            ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=8,
-                    color="white" if v > 60 else TEXT)
-    # surface-coloured gaps between cells
-    ax.set_xticks(np.arange(-0.5, pct.shape[1]), minor=True)
-    ax.set_yticks(np.arange(-0.5, pct.shape[0]), minor=True)
+    # the percentage in each cell
+    for i in range(len(GENES)):
+        for j in range(len(PHYLOGROUPS)):
+            ax.text(j, i, f"{pct[i, j]:.0f}", ha="center", va="center",
+                    fontsize=8, color="white" if pct[i, j] > 60 else TEXT)
+    # white gaps between cells
+    ax.set_xticks(np.arange(-0.5, len(PHYLOGROUPS)), minor=True)
+    ax.set_yticks(np.arange(-0.5, len(GENES)), minor=True)
     ax.grid(which="minor", color="white", linewidth=2)
     ax.tick_params(which="minor", length=0)
-    for i, g in enumerate(genes):
-        if g in GROUP_BREAKS and i < len(genes) - 1:
+    for i, gene in enumerate(GENES):
+        if gene in LINE_BELOW:
             ax.axhline(i + 0.5, color=TEXT, linewidth=1.2)
 
     ax.set_xticks(range(len(PHYLOGROUPS)))
-    ax.set_xticklabels([f"{g}\nn={n}" for g, n in zip(PHYLOGROUPS, n_group)],
+    ax.set_xticklabels([f"{g}\nn={n}" for g, n in zip(PHYLOGROUPS, n_strains)],
                        fontsize=9, color=TEXT)
     ax.xaxis.tick_top()
-    ax.set_yticks(range(len(genes)))
-    ax.set_yticklabels(genes, fontsize=10, fontstyle="italic", color=TEXT)
+    ax.set_yticks(range(len(GENES)))
+    ax.set_yticklabels(GENES, fontsize=10, fontstyle="italic", color=TEXT)
     ax.tick_params(length=0)
-    for side in ax.spines.values():
-        side.set_visible(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
 
-    # test result beside each row
+    # the test result beside each row
     for i, r in enumerate(results):
         if r["q_value"] == "":
-            note = "not tested"
+            note, colour = "not tested", MUTED
         else:
-            q = float(r["q_value"])
-            qs = "q < 0.001" if q < 0.001 else f"q = {q:.2f}"
-            note = f"V = {float(r['cramers_v']):.2f}, {qs}"
+            q_text = "q < 0.001" if r["q_value"] < 0.001 else f"q = {r['q_value']:.2f}"
+            note = f"V = {r['cramers_v']:.2f}, {q_text}"
+            colour = TEXT if r["q_value"] < 0.05 else MUTED
         ax.text(len(PHYLOGROUPS) - 0.3, i, note, va="center", fontsize=8.5,
-                color=TEXT if note != "not tested" and float(r["q_value"]) < 0.05
-                else MUTED)
+                color=colour)
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.30)
     cbar.set_label("% of strains carrying the K-12 family gene",
@@ -150,45 +105,54 @@ def plot(genes, pct, n_group, results, path):
              "test, BH-corrected.",
              fontsize=7.5, color=MUTED)
     fig.tight_layout()
-    path.parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--perms", type=int, default=9999)
-    ap.add_argument("--seed", type=int, default=1)
-    args = ap.parse_args()
+    with open(GROUPS) as fh:
+        group_of = {row["label"]: row["phylogroup"]
+                    for row in csv.DictReader(fh, delimiter="\t")}
+    with open(STATUS) as fh:
+        rows = [row for row in csv.DictReader(fh, delimiter="\t")
+                if group_of.get(row["strain"]) in PHYLOGROUPS]
+    groups = np.array([PHYLOGROUPS.index(group_of[row["strain"]]) for row in rows])
+    n_strains = np.bincount(groups, minlength=len(PHYLOGROUPS))
+    rng = np.random.default_rng(SEED)
 
-    genes, labels, present, anyfam = read_inputs()
-    rng = np.random.default_rng(args.seed)
-    k = len(PHYLOGROUPS)
-    n_group = np.bincount(labels, minlength=k)
+    pct = np.zeros((len(GENES), len(PHYLOGROUPS)))
+    results = []
+    tested = []   # (row number, p-value) of the genes tested
+    for i, gene in enumerate(GENES):
+        present = np.array([row[gene].startswith("ok") for row in rows], dtype=float)
+        any_family = [row[gene].startswith("ok") or row[gene] == "other"
+                      for row in rows]
+        n_yes = np.bincount(groups, weights=present, minlength=len(PHYLOGROUPS))
+        pct[i] = 100 * n_yes / n_strains
 
-    pct = np.zeros((len(genes), k))
-    results, pvals = [], []
-    for i, g in enumerate(genes):
-        x = present[g].astype(float)
-        pct[i] = 100 * np.bincount(labels, weights=x, minlength=k) / n_group
-        row = {"gene": g, "n_present": int(x.sum()),
-               "n_present_any_family": int(anyfam[g].sum()),
-               **{f"pct_{p}": round(v, 1) for p, v in zip(PHYLOGROUPS, pct[i])}}
-        # a gene in (almost) every strain or (almost) none says little
-        if min(x.sum(), len(x) - x.sum()) < MIN_COUNT:
-            row.update(chi2="", cramers_v="", p_value="", q_value="")
+        result = {"gene": gene,
+                  "n_present": int(present.sum()),
+                  "n_present_any_family": sum(any_family)}
+        for group, value in zip(PHYLOGROUPS, pct[i]):
+            result[f"pct_{group}"] = round(value, 1)
+
+        n_present = present.sum()
+        if min(n_present, len(present) - n_present) < MIN_COUNT:
+            # a gene in (almost) every strain or (almost) none says little
+            result.update(chi2="", cramers_v="", p_value="", q_value="")
         else:
-            stat = chi_square(x, labels, k)
-            null = np.array([chi_square(rng.permutation(x), labels, k)
-                             for _ in range(args.perms)])
-            p = (1 + (null >= stat).sum()) / (1 + args.perms)
-            row.update(chi2=round(stat, 1),
-                       cramers_v=round(math.sqrt(stat / len(x)), 3),
-                       p_value=p)
-            pvals.append((i, p))
-        results.append(row)
+            stat = chi_square(present, groups)
+            null = np.array([chi_square(rng.permutation(present), groups)
+                             for _ in range(PERMS)])
+            p = (1 + (null >= stat).sum()) / (1 + PERMS)
+            result.update(chi2=round(stat, 1),
+                          cramers_v=round(math.sqrt(stat / len(present)), 3),
+                          p_value=p)
+            tested.append((i, p))
+        results.append(result)
 
-    for (i, _), q in zip(pvals, bh([p for _, p in pvals])):
+    qvals = benjamini_hochberg([p for _, p in tested])
+    for (i, _), q in zip(tested, qvals):
         results[i]["q_value"] = round(float(q), 4)
 
     for r in results:
@@ -196,11 +160,11 @@ def main():
               f"V {r['cramers_v']!s:>6}  q {r['q_value']!s:>7}")
 
     with open(OUT_TSV, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(results[0]), delimiter="\t",
-                           lineterminator="\n")
-        w.writeheader()
-        w.writerows(results)
-    plot(genes, pct, n_group, results, OUT_PNG)
+        writer = csv.DictWriter(fh, fieldnames=list(results[0]), delimiter="\t",
+                                lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(results)
+    plot(pct, n_strains, results, OUT_PNG)
     print(f"wrote {OUT_TSV.relative_to(ROOT)} and {OUT_PNG.relative_to(ROOT)}")
 
 

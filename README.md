@@ -2,7 +2,7 @@
 
 How similar are the versions of selected T4 phage recognition and defense genes across strains of *E. coli*, and which strains carry closely related versions?
 
-The project began by asking how conserved these genes are (present or absent in each strain). It now goes one step further: for each gene, compare the actual protein sequences across strains and draw a **gene tree** that groups strains whose versions of the gene are most alike.
+For each gene, the project records which strains carry it, then compares the protein sequences across strains and draws a **gene tree** that groups strains whose versions of the gene are most alike.
 
 ## What a gene tree is
 
@@ -15,21 +15,11 @@ For one gene, say `ompC`, we have one protein sequence from each strain that car
 
 Getting from sequences to a tree takes three steps:
 
-1. **Collect** one protein per strain for the gene (already done by `extract_genes.py`, see Known issues).
+1. **Collect** one protein per strain for the gene (`extract_genes.py`, see Choosing one protein per strain).
 2. **Align** the proteins with MAFFT, which lines up matching positions so that sequences of different length can be compared position by position.
-3. **Build the tree** from the alignment (FastTree or IQ-TREE), then **draw it** (Biopython's `Bio.Phylo` with matplotlib).
+3. **Build the tree** from the alignment with FastTree, then **draw it** (Biopython's `Bio.Phylo` with matplotlib).
 
 Coloring the tips by phylogroup (from `ezclermont`) shows at a glance whether a gene's variants follow the strains' ancestry or cut across it, which would hint at the gene moving between strains.
-
-## Deliverable
-
-A basic tree figure for at least one gene, with the alignment and tree file that produced it. Suggested order:
-
-1. Start with a gene present in nearly every strain and without the multiple-copy problem, such as `waaC` or `hldE`.
-2. Use a subsample of strains (around 50, spread across phylogroups) for a readable figure. A 612-tip tree is fine to compute but hard to read.
-3. Repeat for the more variable genes (`ompC`, `hsdS`, `gmrSD`) once the multiple-copy issue is resolved (done, see Choosing one protein per strain).
-
-Stretch goal: a strain tree from the core genome, drawn next to a gene tree, to compare the gene's history with the strains' history.
 
 ## Repository layout
 
@@ -84,7 +74,7 @@ The main tools (`ncbi-datasets-cli`, `skani`, `blast`, `mafft`) are pinned to ex
 The data is too large to commit, so re-create it with two commands. The download takes roughly 10 minutes and needs about 10 GB of disk space.
 
 ```bash
-bash data_pipeline/download_data_v2.sh
+bash data_pipeline/download_data.sh
 python data_pipeline/extract_genes.py
 ```
 
@@ -94,7 +84,7 @@ Each script finds the repository root itself, so they can be run from any folder
 
 | Step | Script | Reads | Writes |
 | --- | --- | --- | --- |
-| 1. Download | `data_pipeline/download_data_v2.sh` | `panels/accessions_large.txt` | `data/ecoli/`, `data/strain_map.tsv` |
+| 1. Download | `data_pipeline/download_data.sh` | `panels/accessions_large.txt` | `data/ecoli/`, `data/strain_map.tsv` |
 | 2. Dereplicate (optional) | `data_pipeline/dereplicate.sh`, which calls `data_pipeline/derep.py` | `data/ecoli/` | `data/ani_edges.tsv`, `panels/representatives.txt`, `panels/derep_clusters.tsv` |
 | 3. Extract genes | `data_pipeline/extract_genes.py` | `data/ecoli/`, `data/strain_map.tsv`, `panels/representatives.txt` | `genes/*.faa`, `results/gene_status.tsv`, `results/gene_candidates.tsv`, `panels/reference_proteins.faa` |
 | 4. Phylogroups (optional) | `data_pipeline/assign_phylogroups.py` | `data/ecoli/` | `results/phylogroups.tsv` |
@@ -103,7 +93,7 @@ Each script finds the repository root itself, so they can be run from any folder
 | 7. Lineage signal | `data_pipeline/lineage_signal.py` | `trees/`, `results/phylogroups.tsv` | `results/lineage_signal.tsv`, `figures/lineage_signal.png` |
 | 8. Presence by phylogroup | `data_pipeline/presence_by_phylogroup.py` | `results/gene_status.tsv`, `results/phylogroups.tsv` | `results/presence_by_phylogroup.tsv`, `figures/presence_heatmap.png` |
 
-Steps 2 and 4 can be skipped because their results are committed. Rerun step 2 only to change the clustering, such as the ANI cutoff. It overwrites the committed files in `panels/`.
+Steps 2 and 4 can be skipped because their results are committed. Rerun step 2 only to change the clustering, such as the ANI cutoff (`THRESHOLD` in `derep.py`). It overwrites the committed files in `panels/`.
 
 ### Choosing one protein per strain
 
@@ -138,7 +128,7 @@ python data_pipeline/presence_by_phylogroup.py
 
 `presence_by_phylogroup.py` tabulates the percent of strains in each phylogroup carrying each gene and tests whether presence depends on phylogroup (chi-square statistic with a permutation p-value, Cramér's V as effect size, Benjamini-Hochberg correction across genes).
 
-## Results so far
+## Results
 
 `results/gene_status.tsv` has one row per strain and one column per gene:
 
@@ -198,29 +188,8 @@ Installed by `environment.yaml`:
 | blast | Finds each gene's protein in each strain by sequence similarity |
 | mafft | Aligns each gene's proteins across strains, the input to tree building |
 | biopython | Reads and writes FASTA files and alignments; `Bio.Phylo` reads and draws trees |
-| numpy, pandas | Calculations and tables |
-| matplotlib, seaborn | Plots, including tree figures and gene by strain heatmaps |
+| numpy | Calculations for the phylogroup tests |
+| matplotlib | Plots, including tree figures and the presence heatmap |
 | jupyterlab | Notebooks |
 | ezclermont | Assigns strains to phylogroups (needs nucleotide genomes), for coloring tree tips |
 | fasttree | Builds an approximate maximum-likelihood tree from an alignment in seconds |
-
-For better trees later, not installed yet:
-
-| Package | What it would do |
-| --- | --- |
-| iqtree | Slower, more rigorous trees with branch support values, if we want publication-quality trees |
-| trimal | Trims poorly aligned columns before tree building |
-
-```bash
-conda install -c conda-forge -c bioconda iqtree trimal
-```
-
-May be useful later:
-
-| Package | When we would need it |
-| --- | --- |
-| ete3 or toytree | Nicer tree figures (colored clades, labels, side-by-side trees) than `Bio.Phylo` |
-| gffutils | Looking up genes in annotation (GFF) files, if plain pandas parsing gets awkward |
-| logomaker | Sequence logo plots of conserved positions |
-| pymsaviz | Drawing alignments as figures |
-| pyhmmer | More sensitive search, if BLAST misses divergent genes such as hsdS |
